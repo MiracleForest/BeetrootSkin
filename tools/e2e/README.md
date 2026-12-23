@@ -135,10 +135,30 @@ pwsh -NoProfile -File tools/e2e/get-bds.ps1                 # once: BDS 1.26.51 
 pwsh -NoProfile -File tools/e2e/run.ps1 -Scenario remote
 ```
 
+For **1.26.60**, build both targets first (see [CONTRIBUTING.md](../../CONTRIBUTING.md)). Use
+your 1.26.60 LeviLauncher instance name for `BEETROOT_E2E_VERSION`. Run the same checks against
+the unmodified LL fixture and then with the optional server mod:
+
+```powershell
+$env:BEETROOT_E2E_VERSION = '1.26.60.01' # adjust to the installed instance
+pwsh -NoProfile -File tools/e2e/get-bds.ps1 -LeviLaminaVersion 26.60.14
+pwsh -NoProfile -File tools/e2e/run.ps1 -Scenario sync
+$env:BEETROOT_BDS_FLAVOR = 'levilamina'
+pwsh -NoProfile -File tools/e2e/run.ps1 -Scenario remote
+$env:BEETROOT_BDS_FLAVOR = 'companion'
+try { pwsh -NoProfile -File tools/e2e/run.ps1 -Scenario remote }
+finally { Remove-Item Env:BEETROOT_BDS_FLAVOR }
+```
+
+`companion` copies `bin\BeetrootSkinServer` into the fixture while holding the BDS lock and
+removes it on shutdown. It refuses to overwrite an existing installation. Check `source=bds`,
+the forced native path and recovery, respawn, and the F6 screenshot. For mixed-client testing,
+also join from an unmodded client and confirm it stays connected without requiring BeetrootSkin.
+
 - **Server flavor.** By default the scenario uses the same BDS build with **LeviLamina and no server
   mods** (`bedrock_server_mod.exe`, `get-bds.ps1 -Flavor levilamina`, installed with `lip`). It runs
   with `transport=raknet`: a direct UDP connection to 127.0.0.1:19180 that needs no online service.
-  BeetrootSkin is client-only, and a server without mods behaves like vanilla for what `remote`
+  A server without mods behaves like vanilla for what `remote`
   checks (synced attributes, game rules, difficulty). LeviLamina's server still logs "Your current
   connection type is not set to NetherNet ... Players will not be able to connect"; that line is
   wrong for direct connections and can be ignored. `$env:BEETROOT_BDS_FLAVOR = 'vanilla'` selects
@@ -168,7 +188,7 @@ pwsh -NoProfile -File tools/e2e/run.ps1 -Scenario remote
   `$script:EnterWorld = { Join-Bds }`, so run.ps1 joins the server instead of the local world.
 - `Join-Bds` drives Play > Servers > "+ Add server" (name `BeetrootSkin e2e`, 127.0.0.1) > "Add and
   play" > "Proceed" on the "Third-party online play" caution, then waits for BDS's `Player
-  Spawned: <name>` (kept in `$script:BdsPlayer`) and a `Food state: ... source=client` line. With
+  Spawned: <name>` (kept in `$script:BdsPlayer`) and a `Food state: ... source=client` line (`source=bds` for `companion`). With
   the vanilla flavor: BDS 1.26.51 only supports the NetherNet transport (`transport=raknet` is rejected with "TRANSPORT
   TYPE ERROR"), which uses Minecraft's online signaling service even for 127.0.0.1: the machine
   needs internet access, and the client sometimes fails with "Multiplayer Connection Failed ...

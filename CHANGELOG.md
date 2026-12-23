@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Optional BeetrootSkinServer for Bedrock 1.26.60. Compatible clients receive server saturation, exhaustion and natural regeneration, shown as `(BDS)` on F6. No mod is required to join. Both 26.60 builds now require LeviLamina 26.60.14 or later in that line; the 1.26.51 client is unchanged.
+
 ## [0.1.1] - 2026-11-21
 
 ### Fixed

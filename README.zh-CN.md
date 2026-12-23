@@ -21,7 +21,7 @@
 
 <p align="center"><img src="docs/showcase/tooltips.webp" alt="几种食物的提示框，显示鸡腿和饱和度" width="720"></p>
 
-单人游戏、局域网世界和服务器里都能用。只需你自己安装，服务器什么都不用装。
+单人游戏、局域网世界和服务器里都能用。服务端组件可选，客户端可以独立使用。
 
 ## 安装
 
@@ -29,14 +29,18 @@
 
 | Minecraft | LeviLamina | 变体 | 下载 |
 | --- | --- | --- | --- |
-| 1.26.60 | 26.60.x | `26_60`，也是默认变体 | `beetrootskin-client-win-x64-ll26.60.zip` |
+| 1.26.60 | 26.60.14 及之后的 26.60.x | `26_60`，也是默认变体 | `beetrootskin-client-win-x64-ll26.60.zip` |
 | 1.26.51 | 26.51.x | `26_51` | `beetrootskin-client-win-x64-ll26.51.zip` |
 
 在 LeviLauncher 中，从 **LeviMC Mods** 页面安装 BeetrootSkin；页面上可以选择以上变体，默认是最新的版本线。
 
-命令行版 [lip](https://github.com/LiteLDev/lip)（0.40.0 及更新版本）只管理服务端，而 BeetrootSkin 只用于客户端，所以无法用它安装，请改用 LeviLauncher。
-
 也可以从[最新发布](https://github.com/MiracleForest/BeetrootSkin/releases/latest)下载与你的版本线对应的 ZIP，解压到游戏 `mods/` 文件夹下的 `BeetrootSkin` 文件夹中，使 `mods/BeetrootSkin/manifest.json` 存在。
+
+### 可选的独立服务端组件（1.26.60）
+
+在安装了 LeviLamina 26.60.14 或同版本线更新版本的 Windows x64 BDS 上，将 `beetrootskin-server-win-x64-ll26.60.zip` 解压到 `mods/BeetrootSkinServer/` 后重启。对于已包含服务端组件的发行版，也可以在服务端目录运行 `lip install github.com/MiracleForest/BeetrootSkin`。客户端仍用 LeviLauncher 安装。
+
+没安装模组的玩家仍可进服。兼容的客户端收到服务端同步的饱和度、消耗度和自然恢复规则时，F6 调试行显示“（BDS）”。服务端未装组件、协议不兼容或同步超时时，HUD 使用基岩版原生同步的数据，显示“（客户端）”。单人游戏和局域网房主仍读取内置服务器数据，1.26.51 仍仅提供客户端。
 
 ## 使用方法
 

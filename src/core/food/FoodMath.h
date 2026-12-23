@@ -98,6 +98,9 @@ struct FoodState {
     bool  hasWither       = false;
     bool  hasRegeneration = false;
     bool  exact           = false; ///< Values come from the integrated server (exact) rather than the client copy.
+    bool  fromBds         = false; ///< Only saturation, exhaustion and naturalRegen come from the BDS companion.
+
+    [[nodiscard]] char const* source() const { return exact ? "integrated-server" : fromBds ? "bds" : "client"; }
 
     friend bool operator==(FoodState const&, FoodState const&) = default;
 };

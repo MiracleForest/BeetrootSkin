@@ -42,15 +42,19 @@ BeetrootSkin is compiled against one LeviLamina line at a time, chosen with `--l
 
 | Line | Variant | Lock file | Configure with |
 | --- | --- | --- | --- |
-| LeviLamina 26.60.x (Minecraft 1.26.60) | `26_60` | `locks/26_60.lock` | `--levilamina=26.60.6` (the default) |
+| LeviLamina 26.60.x (Minecraft 1.26.60, client and server) | `26_60` | `locks/26_60.lock` | `--levilamina=26.60.14` (the default) |
 | LeviLamina 26.51.x (Minecraft 1.26.51) | `26_51` | `locks/26_51.lock` | `--levilamina=26.51.7` |
 
 ```powershell
 git config --global core.longpaths true
 Copy-Item locks/26_60.lock xmake-requires.lock
-xmake f -a x64 -m release -p windows --target_type=client --levilamina=26.60.6 -y
+xmake f -a x64 -m release -p windows --target_type=client --levilamina=26.60.14 -y
 xmake -y                                                  # produces bin/BeetrootSkin/
 xmake build -y beetroot-tests; xmake run beetroot-tests   # unit tests
+Copy-Item locks/26_60.lock xmake-requires.lock
+xmake f -a x64 -m release -p windows --target_type=server --levilamina=26.60.14 -y
+xmake -y                                                  # produces bin/BeetrootSkinServer/
+./tools/package.ps1 -Side server -Line 26.60              # or -Side client for mod + SDK
 ```
 
 [AGENTS.md](AGENTS.md) describes the architecture, the conventions and the rules for working with Bedrock internals.
@@ -77,7 +81,7 @@ any of them:
 3. `CHANGELOG.md` — a `## [<version>] - <date>` section, which becomes the release notes.
 
 Then tag the commit `v<version>` and push the tag. The workflow builds every line, runs the unit
-tests, packs one mod ZIP and one SDK ZIP per line and creates the release; a version with a `-` in
+tests, packs client and SDK ZIPs per line and a 26.60 server ZIP and creates the release; a version with a `-` in
 it, such as `0.2.0-beta.1`, is published as a prerelease.
 
 ### Tests
@@ -98,7 +102,8 @@ It writes raw captures to `tools/e2e/out/showcase/`; the scenario's header says 
 ### How it works
 
 - **Regeneration.** Bedrock heals at a fixed rate while hunger is at least 18 and has no Java-style saturation-boosted fast regeneration. The health preview uses Bedrock's rules, so it can differ from Java Edition for the same food on Java. Saturation gained is `nutrition × saturation modifier × 2`, as in Bedrock.
-- **Where the values come from.** In single-player and when you host a LAN world, the values come straight from the integrated server and are exact. On dedicated servers and joined worlds, BeetrootSkin uses the hunger, saturation and exhaustion attributes the server sends to the client, which can lag slightly behind the server's own values.
+- **Where the values come from.** In single-player and when you host a LAN world, the values come straight from the integrated server and are exact. Remote worlds use vanilla attributes and rules unless a compatible BDS snapshot is available. Only saturation, exhaustion and natural regeneration are overridden (`fromBds`, not `exact`).
+- **Optional protocol.** LL negotiates both optional, versioned packet IDs. After joining, a client only subscribes to an advertised server handler (up to three requests, two seconds apart). The server identifies the sender from the connection/subclient, checks its food handler, and replies only to that player. A reliable ordered snapshot echoes the join generation. First subscription, respawn, saturation or rule changes, or accumulated exhaustion changes of at least 0.01 trigger a snapshot; idle refreshes every five seconds keep a 15-second lease alive. Exit clears the generation, and missing or stale data never replaces native values. Bump `core::sync::VERSION` for incompatible changes.
 - **Config file handling.** `config.json` is polled about once a second (the log shows `Config reloaded: ...` with the changed options). If it is not valid JSON, the current settings are kept, a warning is logged and the file is left as is. Missing keys get their defaults, and unknown keys are kept when the file is saved. When the mod saves the file itself (for example after `F6`) while it holds content the mod could not read, that content is first copied to `config.json.bak`. `version` is managed by the mod.
 
 ### API for other mods

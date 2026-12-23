@@ -1,7 +1,7 @@
 # AGENTS.md
 
 BeetrootSkin shows food and hunger information (HUD overlays and tooltips) in Minecraft Bedrock,
-built as a **client** mod on LeviLamina, with xmake and
+built as a **client** mod with an optional 26.60 BDS companion on LeviLamina, with xmake and
 clang-cl on Windows x64.
 The project layout, rules and harness come from the sibling project BEI (same author, LGPL-3.0-or-later).
 
@@ -10,7 +10,7 @@ same name, and `--levilamina` picks the one being built:
 
 | Line | Minecraft | Variant | Built against | Lock file |
 | --- | --- | --- | --- | --- |
-| 26.60.x | 1.26.60 | `26_60`, and the default | `--levilamina=26.60.6` (the default) | `locks/26_60.lock` |
+| 26.60.x | 1.26.60 | `26_60`, and the default | `--levilamina=26.60.14` (the default) | `locks/26_60.lock` |
 | 26.51.x | 1.26.51 | `26_51` | `--levilamina=26.51.7` | `locks/26_51.lock` |
 
 ## Layout and ownership
@@ -19,6 +19,7 @@ same name, and `--levilamina` picks the one being built:
 | ---- | ---------- |
 | `src/core/` | Pure C++ logic, **no `mc/` or `ll/` includes**. Static lib `beetroot-core`, unit-tested on the host. `food/FoodMath` (Bedrock hunger/saturation/regen math, flash animation, icon sprite math), `food/HealthPreview` (health-restored overlay plan, `restingIconY`), `state/Config` (+`AtomicWrite`, `FileWatch`: live-reload change detection), `geom/Rect`, `geom/IconRows` (`RestingRows`: resting line of a shaking HUD icon bar). |
 | `src/game/` | Adapters from game objects to core structs: `Game` (client/player/level helpers), `FoodValues` (item -> `core::FoodValues`), `PlayerFoodState` (local player -> `core::FoodState`, held food). |
+| `src/server/` | Separate 26.60 BDS entry point (`--target_type=server`), sharing only game-independent code, the allocator, packet definitions and rule reader with the client. |
 | `src/ui/` | Rendering: `gfx/Painter`, `hud/HudHooks` (HUD layer contract + plumbing), `tooltip/TooltipHooks` (tooltip extension contract + plumbing), `Keys` (`isShiftDown()`). |
 | `src/app/` | `Module` registry, `Mod` (paths, `config()`, `saveConfig()`, `pollConfigFile()`, `debugDraw()`), `ConfigWatch` (live config reload module), `I18n` (`tr()`), `KeyNames` (controls-menu names of BeetrootSkin keys). |
 | `src/mod/` | Entry point (`BeetrootSkin.cpp`), `Log.h`, `MemoryOperators.cpp`. Installs every registered module; **features never edit it**. |
@@ -165,7 +166,7 @@ all; in a fresh pwsh:
 
 ```powershell
 Copy-Item locks/26_60.lock xmake-requires.lock                  # the line you are building
-xmake f -a x64 -m release -p windows --target_type=client --levilamina=26.60.6 -y  # config is sticky
+xmake f -a x64 -m release -p windows --target_type=client --levilamina=26.60.14 -y  # config is sticky
 xmake -y                                                         # bin/BeetrootSkin/{BeetrootSkin.dll,manifest.json,lang/,textures/}
 xmake build -y beetroot-tests; xmake run beetroot-tests          # unit tests (src/core only)
 xmake f --api_sample=y -y; xmake -y                              # + bin/beetroot-api-sample (e2e `api` only)

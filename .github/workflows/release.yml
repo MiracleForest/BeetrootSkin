@@ -15,14 +15,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # One job per supported LeviLamina line; the lip variant has the same name.
           - variant: "26_60"
-            levilamina: 26.60.6
+            levilamina: 26.60.14
             line: "26.60"
+            side: client
+          - variant: "26_60"
+            levilamina: 26.60.14
+            line: "26.60"
+            side: server
           - variant: "26_51"
             levilamina: 26.51.7
             line: "26.51"
-    name: build (LeviLamina ${{ matrix.levilamina }})
+            side: client
+    name: build (${{ matrix.side }}, LeviLamina ${{ matrix.levilamina }})
     steps:
       - uses: actions/checkout@v7
 
@@ -32,8 +37,9 @@ jobs:
         with:
           path: |
             ~/AppData/Local/.xmake
-          key: xmake-${{ matrix.variant }}-${{ hashFiles('xmake.lua', 'locks/*.lock') }}
+          key: xmake-${{ matrix.variant }}-${{ matrix.side }}-${{ hashFiles('xmake.lua', 'locks/*.lock') }}
           restore-keys: |
+            xmake-${{ matrix.variant }}-${{ matrix.side }}-
             xmake-${{ matrix.variant }}-
 
       - name: Setup LLVM
@@ -49,53 +55,33 @@ jobs:
 
       - run: xmake repo -u
 
-      - run: xmake f -a x64 -m release -p windows -v --target_type=client --levilamina=${{ matrix.levilamina }} -y
+      - run: xmake f -a x64 -m release -p windows -v --target_type=${{ matrix.side }} --levilamina=${{ matrix.levilamina }} -y
 
       - run: xmake -v -y
 
       - name: Unit tests
         run: |
           xmake build -y beetroot-tests
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           xmake run beetroot-tests
 
       - name: Check versions
         shell: pwsh
         run: |
           $expected = "${{ github.ref_name }}".TrimStart('v')
-          $actual = (Get-Content bin/BeetrootSkin/manifest.json | ConvertFrom-Json).version
+          $mod = if ('${{ matrix.side }}' -eq 'server') { 'BeetrootSkinServer' } else { 'BeetrootSkin' }
+          $actual = (Get-Content "bin/$mod/manifest.json" | ConvertFrom-Json).version
           if ($actual -ne $expected) { throw "manifest version $actual does not match tag $expected" }
           $declared = (Select-String -Path lip.toml -Pattern '^version = "(.+)"$' | Select-Object -First 1).Matches[0].Groups[1].Value
           if ($declared -ne $expected) { throw "lip.toml version $declared does not match tag $expected" }
 
       - name: Package
-        shell: pwsh
-        run: |
-          Copy-Item COPYING, COPYING.LESSER, README.md, README.zh-CN.md -Destination bin/BeetrootSkin/
-          New-Item -ItemType Directory -Force bin/BeetrootSkin/textures | Out-Null
-          Copy-Item assets/textures/NOTICE -Destination bin/BeetrootSkin/textures/NOTICE
-          # lip's mcmod asset wants manifest.json at the root of the ZIP, with '/' separators.
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          [System.IO.Compression.ZipFile]::CreateFromDirectory(
-            (Resolve-Path bin/BeetrootSkin).Path,
-            (Join-Path (Get-Location) "beetrootskin-client-win-x64-ll${{ matrix.line }}.zip"),
-            [System.IO.Compression.CompressionLevel]::Optimal,
-            $false
-          )
-          # API SDK for other mods (headers + import library), see CONTRIBUTING.md "API".
-          Copy-Item COPYING, COPYING.LESSER -Destination bin/BeetrootSkin-sdk/
-          [System.IO.Compression.ZipFile]::CreateFromDirectory(
-            (Resolve-Path bin/BeetrootSkin-sdk).Path,
-            (Join-Path (Get-Location) "beetrootskin-sdk-client-win-x64-ll${{ matrix.line }}.zip"),
-            [System.IO.Compression.CompressionLevel]::Optimal,
-            $false
-          )
+        run: ./tools/package.ps1 -Side ${{ matrix.side }} -Line ${{ matrix.line }}
 
       - uses: actions/upload-artifact@v7
         with:
-          name: zip-${{ matrix.variant }}
-          path: |
-            beetrootskin-client-win-x64-ll${{ matrix.line }}.zip
-            beetrootskin-sdk-client-win-x64-ll${{ matrix.line }}.zip
+          name: zip-${{ matrix.variant }}-${{ matrix.side }}
+          path: beetrootskin-*.zip
           if-no-files-found: error
 
   release:
@@ -125,6 +111,7 @@ jobs:
         with:
           files: |
             beetrootskin-client-win-x64-ll26.60.zip
+            beetrootskin-server-win-x64-ll26.60.zip
             beetrootskin-client-win-x64-ll26.51.zip
             beetrootskin-sdk-client-win-x64-ll26.60.zip
             beetrootskin-sdk-client-win-x64-ll26.51.zip

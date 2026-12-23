@@ -21,7 +21,7 @@ Know exactly what your food is worth. BeetrootSkin gives Minecraft Bedrock food 
 
 <p align="center"><img src="docs/showcase/tooltips.webp" alt="Tooltips of several foods with their shanks and saturation" width="720"></p>
 
-Works in single-player, in LAN worlds and on servers. Only you need it: nothing is installed on the server.
+Works in single-player, in LAN worlds and on servers. Installing the mod on the server is optional.
 
 ## Install
 
@@ -29,14 +29,18 @@ You need Minecraft Bedrock Edition for Windows (x64) with LeviLamina, for exampl
 
 | Minecraft | LeviLamina | Variant | Download |
 | --- | --- | --- | --- |
-| 1.26.60 | 26.60.x | `26_60`, and the default | `beetrootskin-client-win-x64-ll26.60.zip` |
+| 1.26.60 | 26.60.14 or later in 26.60.x | `26_60`, and the default | `beetrootskin-client-win-x64-ll26.60.zip` |
 | 1.26.51 | 26.51.x | `26_51` | `beetrootskin-client-win-x64-ll26.51.zip` |
 
 In LeviLauncher, install BeetrootSkin from the **LeviMC Mods** page; it offers the variants above, and the default is the newest line.
 
-The command-line [lip](https://github.com/LiteLDev/lip) (0.40.0 and later) manages server installations only, so it cannot install BeetrootSkin, which is client-only; use LeviLauncher instead.
-
 Or download the ZIP for your line from the [latest release](https://github.com/MiracleForest/BeetrootSkin/releases/latest) and unzip it into a `BeetrootSkin` folder inside the game's `mods/` folder, so that `mods/BeetrootSkin/manifest.json` exists.
+
+### Optional dedicated server component (1.26.60)
+
+On Windows x64 BDS with LeviLamina 26.60.14 or newer in the same line, extract `beetrootskin-server-win-x64-ll26.60.zip` to `mods/BeetrootSkinServer/` and restart. For releases including the server build, you can also run `lip install github.com/MiracleForest/BeetrootSkin` in the server directory. Use LeviLauncher for client installs.
+
+Players without the mod can still join. Compatible clients show `(BDS)` on the F6 line when receiving server saturation, exhaustion and the natural regeneration rule. If the component is absent, incompatible or stops sending, the HUD uses Bedrock's normal client values `(client)`. Single-player and LAN hosts still use the integrated server. 1.26.51 remains client-only.
 
 ## How to use
 
