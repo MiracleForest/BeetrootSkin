@@ -5,6 +5,7 @@
 #include "game/Game.h"
 
 #include "mc/client/player/LocalPlayer.h"
+#include "mc/legacy/ActorRuntimeID.h"
 
 namespace beetroot::game {
 using namespace core::sync;
