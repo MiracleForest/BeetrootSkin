@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-24
+
 ### Added
 
-- Optional BeetrootSkinServer for Bedrock 1.26.60. Compatible clients receive server saturation, exhaustion and natural regeneration, shown as `(BDS)` on F6. No mod is required to join. Both 26.60 builds now require LeviLamina 26.60.14 or later in that line; the 1.26.51 client is unchanged.
+- Optional BeetrootSkinServer for Bedrock 1.26.60. Compatible clients show `(BDS)` on F6 when using the server's saturation, exhaustion and natural regeneration settings. If the server mod is absent or updates stop, clients fall back to vanilla data. Players do not need the client mod to join.
+
+### Changed
+
+- Both 26.60 builds now require LeviLamina 26.60.14 or later in that line. The 1.26.51 client is unchanged.
 
 ## [0.1.1] - 2026-11-21
 
@@ -50,6 +56,7 @@ First release.
   - headers and import library in `beetrootskin-sdk-client-win-x64-ll26.60.zip` and `beetrootskin-sdk-client-win-x64-ll26.51.zip`.
 - **Translations**: English and Simplified Chinese.
 
-[Unreleased]: https://github.com/MiracleForest/BeetrootSkin/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/MiracleForest/BeetrootSkin/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/MiracleForest/BeetrootSkin/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/MiracleForest/BeetrootSkin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/MiracleForest/BeetrootSkin/releases/tag/v0.1.0
