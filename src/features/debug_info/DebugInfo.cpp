@@ -144,9 +144,10 @@ void render(MinecraftUIRenderContext& ctx) {
     if (!state) return;
 
     ui::Painter painter(ctx);
-    auto const  text = core::foodDebugLine(*state);
-    // Values not read from the integrated server: the client's synced copy (remote servers).
-    auto const  suffix = state->exact ? std::string{} : " " + app::tr("beetroot.debug_info.source_client", "(client)");
+    auto const  text   = core::foodDebugLine(*state);
+    auto const  suffix = state->exact   ? std::string{}
+                       : state->fromBds ? " " + app::tr("beetroot.debug_info.source_bds", "(BDS)")
+                                        : " " + app::tr("beetroot.debug_info.source_client", "(client)");
     float const top    = TOP_Y;
     float const textW  = painter.textWidth(text);
     float const suffW  = suffix.empty() ? 0.f : painter.textWidth(suffix);

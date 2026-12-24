@@ -3,5 +3,6 @@
   "beetroot.key.toggle_food_debug_info.description": "Show or hide the hunger/saturation/exhaustion line",
   "beetroot.debug_info.toggled_on": "BeetrootSkin debug info: on",
   "beetroot.debug_info.toggled_off": "BeetrootSkin debug info: off",
-  "beetroot.debug_info.source_client": "(client)"
+  "beetroot.debug_info.source_client": "(client)",
+  "beetroot.debug_info.source_bds": "(BDS)"
 }

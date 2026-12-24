@@ -90,7 +90,7 @@ private:
             "Exhaustion underlay: width={} exhaustion={:.3f} source={}",
             width,
             ctx.state->exhaustion,
-            ctx.state->exact ? "integrated-server" : "client"
+            ctx.state->source()
         );
     }
 

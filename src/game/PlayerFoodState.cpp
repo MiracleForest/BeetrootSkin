@@ -4,6 +4,8 @@
 #include "app/Module.h"
 #include "game/FoodValues.h"
 #include "game/Game.h"
+#include "game/NaturalRegen.h"
+#include "game/RemoteSync.h"
 #include "mod/Log.h"
 
 #include "ll/api/event/EventBus.h"
@@ -22,25 +24,16 @@
 #include "mc/world/attribute/SharedAttributes.h"
 #include "mc/world/item/ItemStack.h"
 #include "mc/world/level/Level.h"
-#include "mc/world/level/storage/GameRuleId.h"
-#include "mc/world/level/storage/GameRules.h"
 
-#include "mc/world/level/storage/GameRule.h"
-
-#include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <mutex>
-#include <variant>
 
 namespace beetroot::game {
 
 namespace {
-
-constexpr int GAME_RULE_NATURAL_REGENERATION = 20; // GameRules::GameRulesIndex::DoNaturalRegeneration
 
 float attributeValue(Actor const& actor, Attribute const& attribute, float fallback) {
     auto        ref = actor.getAttribute(attribute);
@@ -52,24 +45,6 @@ float attributeMax(Actor const& actor, Attribute const& attribute, float fallbac
     auto        ref = actor.getAttribute(attribute);
     auto const* p   = ref.mPtr;
     return p ? p->mCurrentMaxValue : fallback;
-}
-
-bool naturalRegen(Level const& level) {
-    // By name first: the rule's position in GameRules::mGameRules is not guaranteed to match
-    // the SDK's GameRulesIndex for this game version.
-    auto const& rules = level.getGameRules();
-    for (auto const& rule : rules.mGameRules.get()) {
-        auto const& name = rule.mName.get();
-        if (name.size() != 19 || !std::equal(name.begin(), name.end(), "naturalregeneration", [](char a, char b) {
-                return std::tolower(static_cast<unsigned char>(a)) == b;
-            }))
-            continue;
-        if (auto const* v = std::get_if<bool>(&rule.mValue.get())) return *v;
-        break;
-    }
-    GameRuleId id;
-    id.mValue = GAME_RULE_NATURAL_REGENERATION;
-    return rules.getBool(id, true);
 }
 
 // --- Integrated server snapshot -------------------------------------------------------------
@@ -155,6 +130,7 @@ int  gLastHunger       = -1;
 int  gLastSat10        = -1;
 int  gLastHealth10     = -1;
 bool gLastExact        = false;
+bool gLastBds          = false;
 bool gLastPeaceful     = false;
 bool gLastNaturalRegen = true;
 
@@ -166,12 +142,14 @@ void logValues(bool onlyOnChange) {
     int sat10    = static_cast<int>(std::lround(s->saturation * 10));
     int health10 = static_cast<int>(std::lround(s->health * 10));
     if (onlyOnChange && s->hunger == gLastHunger && sat10 == gLastSat10 && health10 == gLastHealth10
-        && s->exact == gLastExact && s->peaceful == gLastPeaceful && s->naturalRegen == gLastNaturalRegen)
+        && s->exact == gLastExact && s->fromBds == gLastBds && s->peaceful == gLastPeaceful
+        && s->naturalRegen == gLastNaturalRegen)
         return;
     gLastHunger       = s->hunger;
     gLastSat10        = sat10;
     gLastHealth10     = health10;
     gLastExact        = s->exact;
+    gLastBds          = s->fromBds;
     gLastPeaceful     = s->peaceful;
     gLastNaturalRegen = s->naturalRegen;
     log().info(
@@ -185,7 +163,7 @@ void logValues(bool onlyOnChange) {
         s->peaceful,
         s->naturalRegen,
         s->creativeLike,
-        s->exact ? "integrated-server" : "client"
+        s->source()
     );
 }
 
@@ -280,7 +258,10 @@ std::optional<core::FoodState> readFoodStateImpl(bool useServer) {
 } // namespace
 
 std::optional<core::FoodState> readFoodState() {
-    return readFoodStateImpl(!gForceClient.load(std::memory_order_relaxed));
+    if (forceClientSource()) return readClientFoodState();
+    auto state = readFoodStateImpl(true);
+    if (state && !state->exact) applyRemoteSync(*state);
+    return state;
 }
 std::optional<core::FoodState> readClientFoodState() { return readFoodStateImpl(false); }
 std::optional<core::FoodState> readIntegratedServerFoodState() {

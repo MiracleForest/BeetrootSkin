@@ -1,14 +1,13 @@
 // Food-state accuracy and "sync" diagnostics.
 //
-// Java Edition needs a mod packet to get saturation, exhaustion and the naturalRegeneration game rule
-// to Java clients. BeetrootSkin is client-only, so instead this module watches what the server
-// already sends and makes sure game::readFoodState() is right in every situation:
+// Bedrock already sends native values. On 26.60 an optional BDS companion can additionally
+// supply authoritative saturation, exhaustion and naturalRegeneration. Keep observing vanilla:
 //
 // - UpdateAttributesPacket (ClientNetworkHandler): which food attributes the server syncs to
 //   the local player (logged once per attribute and session);
 // - GameRulesChangedPacket / SetDifficultyPacket (LegacyClientNetworkHandler): the client
 //   level's naturalregeneration / difficulty after the server changed them;
-// - the food state source (integrated server / client attributes), logged on every change;
+// - the food state source (integrated server / BDS / client attributes), logged on every change;
 // - the dev switch `mods/BeetrootSkin/force_client_sync` (polled once per second, so a test can
 //   toggle it in game): readFoodState() then ignores the integrated server, i.e. behaves like a
 //   remote-server client, and the client and server values are logged side by side on change.
@@ -17,6 +16,7 @@
 #include "app/Module.h"
 #include "game/Game.h"
 #include "game/PlayerFoodState.h"
+#include "game/RemoteSync.h"
 #include "mod/Log.h"
 
 #include "ll/api/event/EventBus.h"
@@ -54,12 +54,14 @@ constexpr char const* FORCE_MARKER = "force_client_sync";
 
 // --- Client-thread state (reset on join/exit) -------------------------------------------------
 
-enum class Source { None, IntegratedServer, Client, ClientForced };
+enum class Source { None, IntegratedServer, Bds, Client, ClientForced };
 
 char const* sourceName(Source s) {
     switch (s) {
     case Source::IntegratedServer:
         return "integrated-server";
+    case Source::Bds:
+        return "bds";
     case Source::Client:
         return "client";
     case Source::ClientForced:
@@ -143,12 +145,14 @@ void checkRules(core::FoodState const& client, std::optional<core::FoodState> co
 }
 
 // readFoodState() is the server snapshot when there is one, unless forced to the client path.
-void checkSource(std::optional<core::FoodState> const& client, std::optional<core::FoodState> const& server) {
-    bool   forced = game::forceClientSource();
-    Source s      = !client           ? Source::None
-                  : server && !forced ? Source::IntegratedServer
-                  : forced            ? Source::ClientForced
-                                      : Source::Client;
+void checkSource(std::optional<core::FoodState> client, std::optional<core::FoodState> const& server) {
+    bool forced = game::forceClientSource();
+    if (client && !server && !forced) game::applyRemoteSync(*client);
+    Source s = !client           ? Source::None
+             : server && !forced ? Source::IntegratedServer
+             : forced            ? Source::ClientForced
+             : client->fromBds   ? Source::Bds
+                                 : Source::Client;
     if (s == gSession.source) return;
     log().info("Sync: food state source {} -> {}", sourceName(gSession.source), sourceName(s));
     gSession.source = s;
@@ -194,6 +198,7 @@ void pollForceMarker() {
 
 void onClientTick() {
     if (++gTick % 20 == 0) pollForceMarker();
+    game::tickRemoteSync();
     auto client = game::readClientFoodState();
     auto server = game::readIntegratedServerFoodState();
     checkSource(client, server);
@@ -294,9 +299,11 @@ public:
         // ticks and the first attribute/game-rule packets arrive before ClientJoinLevelEvent
         // (verified against a dedicated server), so a reset here would drop what was logged.
         mJoin = bus.emplaceListener<ll::event::ClientJoinLevelEvent>([](ll::event::ClientJoinLevelEvent&) {
+            game::startRemoteSync();
             pollForceMarker();
         });
         mExit = bus.emplaceListener<ll::event::ClientExitLevelEvent>([](ll::event::ClientExitLevelEvent&) {
+            game::stopRemoteSync();
             if (gSession.source != Source::None) {
                 log().info(
                     "Sync: left level ({} food attribute updates received); food state source {} -> none",
@@ -318,6 +325,8 @@ public:
             l->reset();
         }
         game::setForceClientSource(false);
+        game::stopRemoteSync();
+        gSession = {};
     }
 
 private:

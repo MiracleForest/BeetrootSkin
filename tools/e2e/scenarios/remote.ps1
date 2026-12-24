@@ -1,10 +1,10 @@
 # Real remote server: the official Bedrock Dedicated Server (remote.prelaunch.ps1 starts it with a
-# copy of the fixture world; run.ps1 joins it through Play > Servers > Add Server). Everything
-# BeetrootSkin shows must come from the attributes, game rules and difficulty the server syncs to
-# the client (source=client, exact=false), and match what the server's commands did. All
+# copy of the fixture world; run.ps1 joins it through Play > Servers > Add Server). Test vanilla
+# sync (source=client) or the optional server component (source=bds). All
 # commands go through the BDS console (Invoke-BdsCommand), not the client's chat.
 # Screenshots: out/remote/*.png; server console: out/remote/bds.log.
 $u = 'remote'
+$source = $script:BdsSource
 
 function ConvertFrom-FoodState([string]$line) {
     if ($line -notmatch 'hunger=(\d+) saturation=([\d.]+) exhaustion=([\d.]+) health=([\d.]+)/([\d.]+) peaceful=(\w+) naturalRegen=(\w+) creative=\w+ source=([\w-]+)') {
@@ -38,11 +38,15 @@ function Lower-Hunger([int]$target, [int]$TimeoutSeconds = 120) {
 
 # --- Joined: the client attribute path, fed by the server --------------------------------------
 $s = Get-State
-Assert-That ($s.source -eq 'client') "on a dedicated server the food state comes from the client attributes (exact=false)"
+Assert-That ($s.source -eq $source) "dedicated server data source: $source"
 Assert-That (-not (Get-LeviLog | Select-String 'source=integrated-server')) "no integrated-server food state in this session"
 Wait-LogLine 'Sync: food state source none -> client$' 10 | Out-Null
 # The first packets arrive before ClientJoinLevelEvent; the sync session must keep them.
-Assert-That (@(Get-LeviLog | Select-String 'Sync: food state source ').Count -eq 1) "one food state source change (none -> client) for the whole join"
+if ($script:BdsCompanion) {
+    Wait-LogLine 'Sync: food state source client -> bds$' 10 | Out-Null
+} else {
+    Assert-That (@(Get-LeviLog | Select-String 'Sync: food state source ').Count -eq 1) "one food state source change (none -> client) for the whole join"
+}
 foreach ($a in 'player.hunger', 'player.saturation', 'player.exhaustion', 'health') {
     Wait-LogLine "Sync: server syncs minecraft:$([regex]::Escape($a)) to the client" 20 | Out-Null
 }
@@ -107,7 +111,7 @@ try {
     Start-Sleep -Milliseconds 400
 } finally { foreach ($k in $keys) { [BsE2E.Native]::Key([uint16]$k, $true) } }
 Start-Sleep -Seconds 1
-$under = @(Get-LeviLog | Select-Object -Skip $logAt | Select-String 'Exhaustion underlay: width=\d+ exhaustion=[\d.]+ source=client')
+$under = @(Get-LeviLog | Select-Object -Skip $logAt | Select-String "Exhaustion underlay: width=\d+ exhaustion=[\d.]+ source=$source")
 $s = Get-State
 # (Food state lines are logged on hunger/saturation changes only; the underlay logs exhaustion.)
 $ex1 = if ($under) { $under[-1].Line -replace '.*exhaustion=([\d.]+).*', '$1' } else { $ex0 }
@@ -131,7 +135,7 @@ Shoot 'health-preview' 4
 $logAt = @(Get-LeviLog).Count
 Bds 'gamerule naturalregeneration false'
 Wait-NewLogLine 'Sync: server sent game rules: naturalRegeneration=false|Sync: server sent game rules: .*naturalregeneration=false' $logAt 10 | Out-Null
-Wait-NewLogLine 'Food state: .*naturalRegen=false .*source=client' $logAt 10 | Out-Null
+Wait-NewLogLine "Food state: .*naturalRegen=false .*source=$source" $logAt 10 | Out-Null
 Wait-NewLogLine 'Health preview: none' $logAt 10 | Out-Null
 Write-Step "naturalregeneration false: health preview hidden"
 Shoot 'no-natural-regen' 2
@@ -142,7 +146,7 @@ $line = Wait-NewLogLine 'Health preview: health=1[12] -> ' $logAt 10
 Write-Step "golden apple, natural regen off: $line"
 Shoot 'golden-apple' 4
 Bds 'gamerule naturalregeneration true'
-Wait-NewLogLine 'Food state: .*naturalRegen=true .*source=client' $logAt 10 | Out-Null
+Wait-NewLogLine "Food state: .*naturalRegen=true .*source=$source" $logAt 10 | Out-Null
 
 # --- Saturation overlay -----------------------------------------------------------------------
 Assert-That (@(Get-LeviLog | Select-String 'Saturation preview: saturation=0\.00 gain=12\.80 ').Count -gt 0) "saturation preview of cooked beef at saturation 0: gain 12.8"
@@ -152,12 +156,12 @@ $logAt = @(Get-LeviLog).Count
 Select-Hotbar 1
 Bds 'difficulty peaceful'
 Wait-NewLogLine 'Sync: server sent difficulty 0' $logAt 10 | Out-Null
-Wait-NewLogLine 'Food state: .*peaceful=true .*source=client' $logAt 10 | Out-Null
+Wait-NewLogLine "Food state: .*peaceful=true .*source=$source" $logAt 10 | Out-Null
 Wait-NewLogLine 'Health preview: none' $logAt 10 | Out-Null
 Write-Step "peaceful: health preview hidden"
 Shoot 'peaceful' 2
 Bds 'difficulty normal'
-Wait-NewLogLine 'Food state: .*peaceful=false .*source=client' $logAt 15 | Out-Null
+Wait-NewLogLine "Food state: .*peaceful=false .*source=$source" $logAt 15 | Out-Null
 
 # --- Health Boost: two rows of hearts ------------------------------------------------------------
 Select-Hotbar 9
@@ -200,6 +204,24 @@ Shoot 'debug-line'
 $logAt = @(Get-LeviLog).Count
 [BsE2E.Native]::Key([uint16]0x75, $false); Start-Sleep -Milliseconds 60; [BsE2E.Native]::Key([uint16]0x75, $true)
 Wait-NewLogLine 'Food debug info hidden' $logAt 10 | Out-Null
+
+if ($script:BdsCompanion) {
+    # As in sync.ps1, force the native path and return to the same live session.
+    $marker = Join-Path $script:ModsDir "$script:ModName\force_client_sync"
+    $logAt = @(Get-LeviLog).Count
+    New-Item -ItemType File $marker | Out-Null
+    try { Wait-NewLogLine 'Food state: .*source=client' $logAt 10 | Out-Null }
+    finally { Remove-Item $marker -Force }
+    Wait-NewLogLine 'Food state: .*source=bds' $logAt 10 | Out-Null
+    Bds 'gamerule doimmediaterespawn true'
+    Bds 'gamerule naturalregeneration false'
+    Bds 'effect {player} clear'
+    Lower-Hunger 12
+    $logAt = @(Get-LeviLog).Count
+    Bds 'kill {player}'
+    Wait-NewLogLine 'Food state: hunger=20 .*health=20.0/20.0 .*naturalRegen=false .*source=bds' $logAt 20 | Out-Null
+    Shoot 'respawned'
+}
 
 # --- No client/server disagreement was reported, the server saw no errors -------------------------
 Assert-That (-not (Get-LeviLog | Select-String 'Sync: client level rules differ')) "no rule mismatch warnings"

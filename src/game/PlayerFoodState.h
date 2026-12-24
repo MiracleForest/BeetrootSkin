@@ -14,10 +14,11 @@ namespace beetroot::game {
 /// When this process hosts the world (single-player / LAN host) the hunger, saturation,
 /// exhaustion and health values come from the integrated server's player (exact, snapshotted
 /// on the server thread every server tick; FoodState::exact = true). Otherwise (remote server)
-/// they come from the client's synced attributes.
+/// they come from the client's synced attributes, with saturation, exhaustion and naturalRegen
+/// overridden by a fresh optional BDS snapshot (FoodState::fromBds).
 [[nodiscard]] std::optional<core::FoodState> readFoodState();
 
-/// Dev/test switch (features/sync): ignore the integrated server snapshot so readFoodState()
+/// Dev/test switch (features/sync): ignore both server snapshots so readFoodState()
 /// takes the remote-server (client attribute) path even in single-player. Any thread.
 void               setForceClientSource(bool force);
 [[nodiscard]] bool forceClientSource();

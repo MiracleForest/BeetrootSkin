@@ -1099,14 +1099,17 @@ $script:BdsPort      = 19180
 # - 'levilamina' (default): the same BDS build with LeviLamina and no server mods
 #   (bedrock_server_mod.exe, installed by `get-bds.ps1 -Flavor levilamina` with lip). It accepts
 #   transport=raknet: a direct UDP connection to 127.0.0.1 that needs no online service, so it works
-#   on any network and while other games are signed in. BeetrootSkin is client-only, and a server
-#   without mods behaves like vanilla for what `remote` checks.
+#   on any network and while other games are signed in.
+# - 'companion': temporarily install bin\BeetrootSkinServer on the 26.60.14 LL fixture.
 # - 'vanilla': the official bedrock_server.exe. It accepts only NetherNet ("transport=raknet" logs
 #   "TRANSPORT TYPE ERROR ... NetherNet is the only supported transport type"). NetherNet needs
 #   Minecraft's online signaling service (and the network path WebRTC needs) on both sides even for
 #   127.0.0.1, so the client can fail with "Multiplayer Connection Failed ... NetherNet".
 $script:BdsFlavor    = if ($env:BEETROOT_BDS_FLAVOR -eq 'vanilla') { 'vanilla' } else { 'levilamina' }
-$script:BdsLeviLaminaVersion = '26.51.7'
+$script:BdsCompanion = $env:BEETROOT_BDS_FLAVOR -eq 'companion'
+$script:BdsSource = if ($script:BdsCompanion) { 'bds' } else { 'client' }
+$script:BdsDeployedMod = $null
+$script:BdsLeviLaminaVersion = if ($script:BdsCompanion -or $script:BaseVersion -like '1.26.60*') { '26.60.14' } else { '26.51.7' }
 $script:BdsTransport = if ($script:BdsFlavor -eq 'levilamina') { 'raknet' } else { 'nethernet' }
 $script:BdsExeName   = if ($script:BdsFlavor -eq 'levilamina') { 'bedrock_server_mod.exe' } else { 'bedrock_server.exe' }
 $script:BdsLevelName = 'BeetrootSkin-Remote'
@@ -1198,7 +1201,7 @@ function Start-Bds([string]$Unit = 'bds', [string]$Version = $script:BdsVersion,
     $dir = Get-BdsDir $Version
     $exe = Join-Path $dir $script:BdsExeName
     if (-not (Test-Path $exe)) {
-        $hint = if ($script:BdsFlavor -eq 'levilamina') { "-Flavor levilamina" } else { "-Flavor vanilla -Version $Version" }
+        $hint = if ($script:BdsFlavor -eq 'levilamina') { "-Flavor levilamina -LeviLaminaVersion $script:BdsLeviLaminaVersion" } else { "-Flavor vanilla -Version $Version" }
         throw "BDS ($script:BdsFlavor) not found in $dir; run tools/e2e/get-bds.ps1 $hint"
     }
     Set-BdsProperties @{
@@ -1221,6 +1224,14 @@ function Start-Bds([string]$Unit = 'bds', [string]$Version = $script:BdsVersion,
     }
     $logDir = Get-UnitOutDir $Unit
     New-Item -ItemType Directory -Force $logDir | Out-Null
+    if ($script:BdsCompanion) {
+        $src = Join-Path $script:RepoRoot 'bin\BeetrootSkinServer'
+        $dest = Join-Path $dir 'mods\BeetrootSkinServer'
+        if (Test-Path $dest) { throw "Refusing to replace an existing mod: $dest" }
+        if (!(Test-Path "$src\BeetrootSkinServer.dll")) { throw "Build the server target first: $src" }
+        $script:BdsDeployedMod = $dest
+        Copy-Item $src $dest -Recurse
+    }
     $script:Bds = [BsE2E.BdsProcess]::Start($exe, (Join-Path $logDir 'bds.log'))
     Write-Step "BDS $(if ($script:BdsFlavor -eq 'levilamina') { "+LeviLamina $script:BdsLeviLaminaVersion" } else { $Version }) starting ($script:BdsTransport, pid $($script:Bds.Id), 127.0.0.1:$script:BdsPort)"
     # Vanilla prints 'Server started.', LeviLamina 'Server started in (3.6s)! ...'.
@@ -1264,6 +1275,10 @@ function Stop-Bds([switch]$Leftovers) {
         $script:Bds.Stop(20000)
         $script:Bds = $null
         Write-Step "BDS stopped"
+    }
+    if ($script:BdsDeployedMod) {
+        if (Test-Path $script:BdsDeployedMod) { Remove-Item $script:BdsDeployedMod -Recurse -Force }
+        $script:BdsDeployedMod = $null
     }
     if ($Leftovers) {
         $held = [bool]$script:BdsLock
@@ -1383,7 +1398,7 @@ function Join-Bds([int]$Attempts = 3) {
             $line = Wait-BdsLine 'Player Spawned: ' $bdsAt 90
             if ($line -match 'Player Spawned: (.+?) xuid') { $script:BdsPlayer = $Matches[1].Trim() }
             Wait-NewLogLine "$($script:ModName): joined level" $before 30 | Out-Null
-            Wait-NewLogLine 'Food state: .*source=client' $before 30 | Out-Null
+            Wait-NewLogLine "Food state: .*source=$script:BdsSource" $before 30 | Out-Null
             Start-Sleep -Seconds 2
             Focus-Game
             Write-Step "joined BDS as '$script:BdsPlayer' (attempt $attempt)"

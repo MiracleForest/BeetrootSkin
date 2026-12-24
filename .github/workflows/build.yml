@@ -13,12 +13,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # One job per supported LeviLamina line; the lip variant has the same name.
           - variant: "26_60"
-            levilamina: 26.60.6
+            levilamina: 26.60.14
+            line: "26.60"
+            side: client
+          - variant: "26_60"
+            levilamina: 26.60.14
+            line: "26.60"
+            side: server
           - variant: "26_51"
             levilamina: 26.51.7
-    name: build (LeviLamina ${{ matrix.levilamina }})
+            line: "26.51"
+            side: client
+    name: build (${{ matrix.side }}, LeviLamina ${{ matrix.levilamina }})
     steps:
       - uses: actions/checkout@v7
 
@@ -28,8 +35,9 @@ jobs:
         with:
           path: |
             ~/AppData/Local/.xmake
-          key: xmake-${{ matrix.variant }}-${{ hashFiles('xmake.lua', 'locks/*.lock') }}
+          key: xmake-${{ matrix.variant }}-${{ matrix.side }}-${{ hashFiles('xmake.lua', 'locks/*.lock') }}
           restore-keys: |
+            xmake-${{ matrix.variant }}-${{ matrix.side }}-
             xmake-${{ matrix.variant }}-
 
       - name: Setup LLVM
@@ -45,23 +53,21 @@ jobs:
 
       - run: xmake repo -u
 
-      - run: xmake f -a x64 -m release -p windows -v --target_type=client --levilamina=${{ matrix.levilamina }} -y
+      - run: xmake f -a x64 -m release -p windows -v --target_type=${{ matrix.side }} --levilamina=${{ matrix.levilamina }} -y
 
       - run: xmake -v -y
 
       - name: Unit tests
         run: |
           xmake build -y beetroot-tests
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           xmake run beetroot-tests
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ github.event.repository.name }}-${{ github.sha }}-client-win-x64-ll${{ matrix.variant }}
-          path: |
-            bin/BeetrootSkin/
+      - name: Package
+        run: ./tools/package.ps1 -Side ${{ matrix.side }} -Line ${{ matrix.line }}
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ github.event.repository.name }}-${{ github.sha }}-sdk-client-win-x64-ll${{ matrix.variant }}
-          path: |
-            bin/BeetrootSkin-sdk/
+          name: ${{ github.event.repository.name }}-${{ github.sha }}-${{ matrix.side }}-win-x64-ll${{ matrix.variant }}
+          path: beetrootskin-*.zip
+          if-no-files-found: error
